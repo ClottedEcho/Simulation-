@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Propeller Aerodynamics & Flight Dynamics Simulation</title>
+  <style>
+    :root {
+      --bg-panel: rgba(13, 18, 28, 0.84);
+      --border-panel: rgba(94, 148, 255, 0.25);
+      --text-main: #e8eef7;
+      --text-muted: #93a4bd;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.4);
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #06090f;
+      color: var(--text-main);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    /* Top Minimal Bar */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .top-bar > * {
+      pointer-events: auto;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-panel);
+      padding: 8px 14px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+
+    /* Tiny Video-Style Phase Indicator Dot */
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background-color: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .status-dot.restarting {
+      background-color: var(--red);
+      box-shadow: 0 0 10px var(--red);
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .segment-tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-panel);
+      padding: 5px;
+      border-radius: 999px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+
+    .action-cluster {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-panel);
+      color: var(--text-main);
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--accent);
+      background: rgba(30, 45, 72, 0.9);
+    }
+
+    /* Hideable Drawers */
+    .drawer {
+      position: fixed;
+      z-index: 15;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-panel);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .drawer.hidden-left {
+      transform: translateX(-115%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .drawer.hidden-right {
+      transform: translateX(115%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .drawer.hidden-bottom {
+      transform: translateY(115%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Left Controls Drawer */
+    #controls-drawer {
+      top: 62px;
+      left: 12px;
+      width: 300px;
+      max-height: calc(100vh - 230px);
+      overflow-y: auto;
+    }
+
+    #controls-drawer::-webkit-scrollbar {
+      width: 5px;
+    }
+    #controls-drawer::-webkit-scrollbar-thumb {
+      background: rgba(147, 164, 189, 0.3);
+      border-radius: 4px;
+    }
+
+    /* Right POV & Vector Drawer */
+    #pov-drawer {
+      top: 62px;
+      right: 12px;
+      width: 245px;
+      max-height: calc(100vh - 230px);
+      overflow-y: auto;
+    }
+
+    /* Bottom Live Telemetry Graph Drawer */
+    #graph-drawer {
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      height: 150px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 8px;
+      margin-top: 10px;
+    }
+
+    .section-title:first-child {
+      margin-top: 0;
+    }
+
+    .control-row {
+      margin-bottom: 9px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 3px;
+      color: var(--text-main);
+    }
+
+    .control-val {
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 5px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 4px;
+    }
+
+    select {
+      width: 100%;
+      background: rgba(10, 14, 23, 0.9);
+      color: var(--text-main);
+      border: 1px solid var(--border-panel);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+
+    .pov-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: 0.15s;
+    }
+
+    .mini-btn:hover, .mini-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 4px 0;
+    }
+
+    .dot-swatch {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    .telemetry-strip {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .metric-box {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+
+    .metric-box span {
+      display: block;
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .metric-box strong {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #live-graph-canvas {
+      width: 100%;
+      height: 92px;
+      background: rgba(5, 8, 15, 0.65);
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.07);
+    }
+
+    .graph-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .legend-list {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-muted);
+    }
+
+    .zen-restore-bar {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 30;
+      display: none;
+    }
+
+    body.zen-mode .top-bar,
+    body.zen-mode .drawer {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.97);
+    }
+
+    body.zen-mode .zen-restore-bar {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <!-- Top Navigation & Video-Style Status Indicator -->
+  <div class="top-bar">
+    <div class="brand-cluster">
+      <div id="sim-status-dot" class="status-dot" title="Green: Active Simulation | Red: Resetting Phase"></div>
+      <span class="brand-title">3D AeroProp Dynamics</span>
+    </div>
+
+    <div class="segment-tabs">
+      <button class="tab-btn active" data-mode="static">Static Test Bench</button>
+      <button class="tab-btn" data-mode="dynamic">Dynamic Relative Flight</button>
+    </div>
+
+    <div class="action-cluster">
+      <button class="pill-btn" id="toggle-left-btn">Controls</button>
+      <button class="pill-btn" id="toggle-right-btn">POVs & Vectors</button>
+      <button class="pill-btn" id="toggle-graph-btn">Live Graph</button>
+      <button class="pill-btn" id="restart-sim-btn">Restart Phase</button>
+      <button class="pill-btn" id="zen-mode-btn">Hide All UI</button>
+    </div>
+  </div>
+
+  <!-- Zen Restore Button -->
+  <div class="zen-restore-bar">
+    <button class="pill-btn" id="exit-zen-btn">Show UI Controls</button>
+  </div>
+
+  <!-- Left Drawer: Motor, Blade Geometry, Environment & Real-Problem Experiments -->
+  <div id="controls-drawer" class="drawer">
+    <div class="section-title">Design Upgrade & Experiment Presets</div>
+    <select id="preset-select">
+      <option value="standard">Standard 2-Blade Trainer</option>
+      <option value="carbon3">Upgraded 3-Blade Swept Carbon</option>
+      <option value="heavylift">4-Blade High-Torque Heavy Lift</option>
+      <option value="prob_stall">Problem: High-Pitch Tip Stall</option>
+      <option value="prob_altitude">Problem: High-Altitude Thin Air (3500m)</option>
+      <option value="prob_thermal">Problem: Motor Thermal Overload</option>
+    </select>
+
+    <div class="section-title">Motor & Propeller Geometry</div>
+    <div class="control-row">
+      <div class="control-label"><span>Throttle Input</span><span class="control-val" id="val-throttle">65%</span></div>
+      <input type="range" id="ctrl-throttle" min="0" max="100" value="65" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>Blade Pitch Angle</span><span class="control-val" id="val-pitch">14°</span></div>
+      <input type="range" id="ctrl-pitch" min="4" max="32" value="14" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>Propeller Diameter</span><span class="control-val" id="val-diameter">0.30 m</span></div>
+      <input type="range" id="ctrl-diameter" min="15" max="60" value="30" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>Blade Count</span><span class="control-val" id="val-blades">2</span></div>
+      <input type="range" id="ctrl-blades" min="2" max="5" value="2" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>Motor Tilt / Gimbal Pitch</span><span class="control-val" id="val-gimbal">0°</span></div>
+      <input type="range" id="ctrl-gimbal" min="-35" max="35" value="0" />
+    </div>
+
+    <div class="section-title">Environment & Real Dynamics</div>
+    <div class="control-row">
+      <div class="control-label"><span>Air Density (ρ)</span><span class="control-val" id="val-density">1.225 kg/m³</span></div>
+      <input type="range" id="ctrl-density" min="60" max="135" value="122" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>Crosswind / Headwind</span><span class="control-val" id="val-wind">4.0 m/s</span></div>
+      <input type="range" id="ctrl-wind" min="0" max="25" value="4" />
+    </div>
+    <div class="control-row">
+      <div class="control-label"><span>System Mass (Weight)</span><span class="control-val" id="val-mass">1.20 kg</span></div>
+      <input type="range" id="ctrl-mass" min="5" max="40" value="12" />
+    </div>
+  </div>
+
+  <!-- Right Drawer: Camera POVs & 3D Vector Visibility -->
+  <div id="pov-drawer" class="drawer">
+    <div class="section-title">Camera Point of View (POV)</div>
+    <div class="pov-grid">
+      <button class="mini-btn active" data-pov="chase">3D Chase Orbit</button>
+      <button class="mini-btn" data-pov="side">Side Profile</button>
+      <button class="mini-btn" data-pov="top">Top Down</button>
+      <button class="mini-btn" data-pov="front">Front Intake</button>
+      <button class="mini-btn" data-pov="tip">Blade Tip Close</button>
+      <button class="mini-btn" data-pov="world">Wide Horizon</button>
+    </div>
+
+    <div class="section-title">3D Force Vectors & Wind</div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#22c55e;"></i>Thrust Vector (3D)</span>
+      <input type="checkbox" id="vec-thrust" checked />
+    </div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#38bdf8;"></i>Blade Lift Vectors</span>
+      <input type="checkbox" id="vec-lift" checked />
+    </div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#ef4444;"></i>Weight / Gravity</span>
+      <input type="checkbox" id="vec-weight" checked />
+    </div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#a855f7;"></i>Torque & Drag Ring</span>
+      <input type="checkbox" id="vec-torque" checked />
+    </div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#f59e0b;"></i>Pitch Angle Arc</span>
+      <input type="checkbox" id="vec-pitch" checked />
+    </div>
+    <div class="toggle-item">
+      <span><i class="dot-swatch" style="background:#67e8f9;"></i>3D Wind Streamlines</span>
+      <input type="checkbox" id="vec-wind" checked />
+    </div>
+
+    <div class="section-title">Live Readout</div>
+    <div class="metric-box" style="margin-bottom:6px;">
+      <span>Status / Warning</span>
+      <strong id="hud-warning" style="color:#22c55e;">Nominal Flow</strong>
+    </div>
+    <div class="metric-box">
+      <span>Relative Displacement (X, Y)</span>
+      <strong id="hud-pos">0.0m, 0.0m</strong>
+    </div>
+  </div>
+
+  <!-- Bottom Drawer: Live Multi-Series Experimental Graph -->
+  <div id="graph-drawer" class="drawer">
+    <div class="graph-header">
+      <strong style="color:#e8eef7;">Live Experimental Telemetry (Real-Time)</strong>
+      <div class="legend-list">
+        <span class="legend-item"><i class="dot-swatch" style="background:#22c55e;"></i>Thrust (N)</span>
+        <span class="legend-item"><i class="dot-swatch" style="background:#38bdf8;"></i>Lift/Blade (N)</span>
+        <span class="legend-item"><i class="dot-swatch" style="background:#a855f7;"></i>Torque (N·m)</span>
+        <span class="legend-item"><i class="dot-swatch" style="background:#ef4444;"></i>Weight (N)</span>
+        <span class="legend-item"><i class="dot-swatch" style="background:#f59e0b;"></i>Efficiency (%)</span>
+      </div>
+    </div>
+    <canvas id="live-graph-canvas"></canvas>
+    <div class="telemetry-strip">
+      <div class="metric-box"><span>Motor RPM</span><strong id="val-rpm">0</strong></div>
+      <div class="metric-box"><span>Total Thrust</span><strong id="val-thrust">0.00 N</strong></div>
+      <div class="metric-box"><span>Blade Lift</span><strong id="val-lift">0.00 N</strong></div>
+      <div class="metric-box"><span>Motor Torque</span><strong id="val-torque">0.00 N·m</strong></div>
+      <div class="metric-box"><span>System Weight</span><strong id="val-weight">11.77 N</strong></div>
+      <div class="metric-box"><span>Temp / Efficiency</span><strong id="val-eff">42°C / 78%</strong></div>
+    </div>
+  </div>
+
+  <!-- Minimal Self-Contained 3D Engine (Pure Canvas 3D Projection + Physics Engine, Zero External Dependencies) -->
+  <script>
+    (function () {
+      const container = document.getElementById("canvas-container");
+      const canvas = document.createElement("canvas");
+      container.appendChild(canvas);
+      const ctx = canvas.getContext("2d");
+
+      const graphCanvas = document.getElementById("live-graph-canvas");
+      const gCtx = graphCanvas.getContext("2d");
+
+      function resize() {
+        canvas.width = window.innerWidth * window.devicePixelRatio;
+        canvas.height = window.innerHeight * window.devicePixelRatio;
+        canvas.style.width = window.innerWidth + "px";
+        canvas.style.height = window.innerHeight + "px";
+
+        const rect = graphCanvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          graphCanvas.width = rect.width * window.devicePixelRatio;
+          graphCanvas.height = rect.height * window.devicePixelRatio;
+        }
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      // Simulation State
+      const state = {
+        mode: "static", // 'static' | 'dynamic'
+        pov: "chase",
+        camYaw: 0.65,
+        camPitch: 0.32,
+        camZoom: 1.0,
+        isDragging: false,
+        lastMouse: { x: 0, y: 0 },
+
+        // Inputs
+        throttle: 0.65,
+        pitchDeg: 14,
+        diameter: 0.30,
+        blades: 2,
+        gimbalDeg: 0,
+        airDensity: 1.225,
+        windSpeed: 4.0,
+        mass: 1.20,
+
+        // Dynamic Physics State
+        rpm: 0,
+        propAngle: 0,
+        pos: { x: 0, y: 0, z: 0 },
+        vel: { x: 0, y: 0, z: 0 },
+        motorTemp: 35,
+        thrust: 0,
+        liftPerBlade: 0,
+        torque: 0,
+        weight: 11.77,
+        efficiency: 80,
+        isStalled: false,
+        isOverheating: false,
+
+        // Wind Particles
+        particles: [],
+        // History for Live Graph
+        history: [],
+        maxHistory: 180
+      };
+
+      // Initialize 3D Wind Streamline Particles
+      for (let i = 0; i < 95; i++) {
+        state.particles.push({
+          x: (Math.random() - 0.5) * 4,
+          y: (Math.random() - 0.5) * 2.5,
+          z: (Math.random() - 0.5) * 2.5,
+          speedOffset: 0.8 + Math.random() * 0.4,
+          trail: []
+        });
+      }
+
+      // Mouse Orbit Controls
+      canvas.addEventListener("mousedown", (e) => {
+        state.isDragging = true;
+        state.lastMouse = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener("mouseup", () => { state.isDragging = false; });
+      window.addEventListener("mousemove", (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastMouse.x;
+        const dy = e.clientY - state.lastMouse.y;
+        state.camYaw += dx * 0.007;
+        state.camPitch = Math.max(-1.35, Math.min(1.35, state.camPitch + dy * 0.007));
+        state.lastMouse = { x: e.clientX, y: e.clientY };
+      });
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        state.camZoom = Math.max(0.45, Math.min(2.6, state.camZoom - e.deltaY * 0.0008));
+      }, { passive: false });
+
+      // Camera POV Presets
+      function setPOV(pov) {
+        state.pov = pov;
+        document.querySelectorAll("[data-pov]").forEach(b => b.classList.toggle("active", b.dataset.pov === pov));
+        if (pov === "chase") { state.camYaw = 0.65; state.camPitch = 0.30; state.camZoom = 1.05; }
+        if (pov === "side") { state.camYaw = 0.0; state.camPitch = 0.02; state.camZoom = 1.1; }
+        if (pov === "top") { state.camYaw = 0.0; state.camPitch = 1.48; state.camZoom = 1.05; }
+        if (pov === "front") { state.camYaw = 1.57; state.camPitch = 0.05; state.camZoom = 1.15; }
+        if (pov === "tip") { state.camYaw = 0.45; state.camPitch = 0.18; state.camZoom = 1.75; }
+        if (pov === "world") { state.camYaw = 0.75; state.camPitch = 0.38; state.camZoom = 0.62; }
+      }
+
+      document.querySelectorAll("[data-pov]").forEach(btn => {
+        btn.addEventListener("click", () => setPOV(btn.dataset.pov));
+      });
+
+      // Segment Mode Switch
+      document.querySelectorAll("[data-mode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === state.mode));
+          triggerRestartPhase();
+        });
+      });
+
+      // Drawer Toggles & Zen Mode
+      document.getElementById("toggle-left-btn").addEventListener("click", () => {
+        document.getElementById("controls-drawer").classList.toggle("hidden-left");
+      });
+      document.getElementById("toggle-right-btn").addEventListener("click", () => {
+        document.getElementById("pov-drawer").classList.toggle("hidden-right");
+      });
+      document.getElementById("toggle-graph-btn").addEventListener("click", () => {
+        document.getElementById("graph-drawer").classList.toggle("hidden-bottom");
+        setTimeout(resize, 320);
+      });
+      document.getElementById("zen-mode-btn").addEventListener("click", () => {
+        document.body.classList.add("zen-mode");
+      });
+      document.getElementById("exit-zen-btn").addEventListener("click", () => {
+        document.body.classList.remove("zen-mode");
+      });
+
+      // Video-Style Restart Phase Dot Logic
+      const statusDot = document.getElementById("sim-status-dot");
+      function triggerRestartPhase() {
+        statusDot.classList.add("restarting");
+        state.pos = { x: 0, y: 0, z: 0 };
+        state.vel = { x: 0, y: 0, z: 0 };
+        state.rpm = 0;
+        state.motorTemp = 35;
+        state.history = [];
+        setTimeout(() => {
+          statusDot.classList.remove("restarting");
+        }, 550);
+      }
+
+      document.getElementById("restart-sim-btn").addEventListener("click", triggerRestartPhase);
+
+      // Sliders & Presets Binding
+      const sliders = {
+        throttle: document.getElementById("ctrl-throttle"),
+        pitch: document.getElementById("ctrl-pitch"),
+        diameter: document.getElementById("ctrl-diameter"),
+        blades: document.getElementById("ctrl-blades"),
+        gimbal: document.getElementById("ctrl-gimbal"),
+        density: document.getElementById("ctrl-density"),
+        wind: document.getElementById("ctrl-wind"),
+        mass: document.getElementById("ctrl-mass")
+      };
+
+      function syncInputs() {
+        state.throttle = parseFloat(sliders.throttle.value) / 100;
+        state.pitchDeg = parseFloat(sliders.pitch.value);
+        state.diameter = parseFloat(sliders.diameter.value) / 100;
+        state.blades = parseInt(sliders.blades.value, 10);
+        state.gimbalDeg = parseFloat(sliders.gimbal.value);
+        state.airDensity = parseFloat(sliders.density.value) / 100;
+        state.windSpeed = parseFloat(sliders.wind.value);
+        state.mass = parseFloat(sliders.mass.value) / 10;
+
+        document.getElementById("val-throttle").textContent = Math.round(state.throttle * 100) + "%";
+        document.getElementById("val-pitch").textContent = state.pitchDeg + "°";
+        document.getElementById("val-diameter").textContent = state.diameter.toFixed(2) + " m";
+        document.getElementById("val-blades").textContent = state.blades;
+        document.getElementById("val-gimbal").textContent = state.gimbalDeg + "°";
+        document.getElementById("val-density").textContent = state.airDensity.toFixed(3) + " kg/m³";
+        document.getElementById("val-wind").textContent = state.windSpeed.toFixed(1) + " m/s";
+        document.getElementById("val-mass").textContent = state.mass.toFixed(2) + " kg";
+      }
+
+      Object.values(sliders).forEach(s => s.addEventListener("input", syncInputs));
+
+      document.getElementById("preset-select").addEventListener("change", (e) => {
+        const v = e.target.value;
+        if (v === "standard") {
+          sliders.throttle.value = 65; sliders.pitch.value = 14; sliders.diameter.value = 30;
+          sliders.blades.value = 2; sliders.density.value = 122; sliders.wind.value = 4; sliders.mass.value = 12;
+        } else if (v === "carbon3") {
+          sliders.throttle.value = 72; sliders.pitch.value = 16; sliders.diameter.value = 34;
+          sliders.blades.value = 3; sliders.density.value = 122; sliders.wind.value = 6; sliders.mass.value = 14;
+        } else if (v === "heavylift") {
+          sliders.throttle.value = 80; sliders.pitch.value = 15; sliders.diameter.value = 48;
+          sliders.blades.value = 4; sliders.density.value = 122; sliders.wind.value = 3; sliders.mass.value = 28;
+        } else if (v === "prob_stall") {
+          sliders.throttle.value = 92; sliders.pitch.value = 30; sliders.diameter.value = 36;
+          sliders.blades.value = 3; sliders.density.value = 122; sliders.wind.value = 2; sliders.mass.value = 15;
+        } else if (v === "prob_altitude") {
+          sliders.throttle.value = 85; sliders.pitch.value = 16; sliders.diameter.value = 32;
+          sliders.blades.value = 2; sliders.density.value = 78; sliders.wind.value = 11; sliders.mass.value = 14;
+        } else if (v === "prob_thermal") {
+          sliders.throttle.value = 100; sliders.pitch.value = 24; sliders.diameter.value = 52;
+          sliders.blades.value = 5; sliders.density.value = 125; sliders.wind.value = 1; sliders.mass.value = 32;
+        }
+        syncInputs();
+        triggerRestartPhase();
+      });
+
+      syncInputs();
+
+      // 3D Projection Helper
+      function project3D(x, y, z) {
+        // Apply camera rotation around target
+        const cosY = Math.cos(state.camYaw);
+        const sinY = Math.sin(state.camYaw);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const cosP = Math.cos(state.camPitch);
+        const sinP = Math.sin(state.camPitch);
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+
+        const fov = 560 * state.camZoom;
+        const dist = 4.6;
+        const depth = Math.max(0.2, dist + z2);
+        const scale = fov / depth;
+
+        return {
+          sx: canvas.width * 0.5 + x1 * scale,
+          sy: canvas.height * 0.46 - y2 * scale,
+          scale,
+          depth
+        };
+      }
+
+      function drawArrow3D(p1, p2, color, label, width = 3) {
+        const a = project3D(p1.x, p1.y, p1.z);
+        const b = project3D(p2.x, p2.y, p2.z);
+        const dx = b.sx - a.sx;
+        const dy = b.sy - a.sy;
+        const len = Math.hypot(dx, dy);
+        if (len < 4) return;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width * window.devicePixelRatio;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.lineTo(b.sx, b.sy);
+        ctx.stroke();
+
+        const angle = Math.atan2(dy, dx);
+        const head = Math.min(14 * window.devicePixelRatio, len * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(b.sx, b.sy);
+        ctx.lineTo(b.sx - head * Math.cos(angle - 0.42), b.sy - head * Math.sin(angle - 0.42));
+        ctx.lineTo(b.sx - head * Math.cos(angle + 0.42), b.sy - head * Math.sin(angle + 0.42));
+        ctx.closePath();
+        ctx.fill();
+
+        if (label) {
+          ctx.font = `600 ${11 * window.devicePixelRatio}px system-ui`;
+          ctx.fillText(label, b.sx + 7, b.sy - 5);
+        }
+        ctx.restore();
+      }
+
+      // Physics Step
+      function updatePhysics(dt) {
+        const loadFactor = Math.pow(state.diameter / 0.30, 1.8) * Math.pow(state.blades / 2, 0.55) * (1 + (state.pitchDeg - 12) * 0.025);
+        const targetRPM = (state.throttle * 14500) / Math.max(0.65, Math.sqrt(loadFactor));
+        // Rotational Inertia Spool Lag
+        state.rpm += (targetRPM - state.rpm) * Math.min(1, dt * 4.5);
+        state.propAngle += (state.rpm / 60) * Math.PI * 2 * dt;
+
+        const n = state.rpm / 60; // rev/s
+        const pitchRatio = state.pitchDeg / 22;
+        state.isStalled = state.pitchDeg > 25 && state.rpm > 4500;
+        const stallPenalty = state.isStalled ? 0.58 : 1.0;
+
+        // Aerodynamic Thrust (T = Ct * rho * n^2 * D^4)
+        const ct = 0.095 * pitchRatio * Math.pow(state.blades / 2, 0.38) * stallPenalty;
+        state.thrust = Math.max(0, ct * state.airDensity * n * n * Math.pow(state.diameter, 4));
+        state.liftPerBlade = state.thrust / state.blades;
+
+        // Aerodynamic Torque (Q = Cq * rho * n^2 * D^5)
+        const cq = 0.014 * Math.pow(pitchRatio, 1.35) * Math.pow(state.blades / 2, 0.48) * (state.isStalled ? 1.45 : 1.0);
+        state.torque = Math.max(0, cq * state.airDensity * n * n * Math.pow(state.diameter, 5));
+
+        state.weight = state.mass * 9.81;
+
+        // Thermal & Efficiency
+        const powerMech = state.torque * (n * Math.PI * 2);
+        const heatGen = (powerMech * (state.isStalled ? 0.45 : 0.16)) * dt * 0.12;
+        const cooling = (state.motorTemp - 28) * (0.08 + state.windSpeed * 0.015) * dt;
+        state.motorTemp = Math.max(25, state.motorTemp + heatGen - cooling);
+        state.isOverheating = state.motorTemp > 95;
+
+        const rawEff = (state.thrust * 9.5) / Math.max(1, powerMech + 12) * 100;
+        state.efficiency = Math.max(12, Math.min(94, rawEff * (state.isOverheating ? 0.82 : 1.0)));
+
+        // Dynamic Relative Motion Mode
+        if (state.mode === "dynamic") {
+          const gimbalRad = (state.gimbalDeg * Math.PI) / 180;
+          // Thrust vector oriented forward (+X) tilted by gimbal
+          const thrustX = state.thrust * Math.cos(gimbalRad);
+          const thrustY = state.thrust * Math.sin(gimbalRad);
+
+          const dragX = -0.5 * state.airDensity * 0.35 * (state.vel.x + state.windSpeed) * Math.abs(state.vel.x + state.windSpeed);
+          const dragY = -0.5 * state.airDensity * 0.45 * state.vel.y * Math.abs(state.vel.y);
+
+          const netFx = thrustX + dragX;
+          const netFy = thrustY - state.weight * 0.25 + dragY; // Scaled vertical gravity for clear flight inspection
+
+          state.vel.x += (netFx / state.mass) * dt;
+          state.vel.y += (netFy / state.mass) * dt;
+
+          state.pos.x += state.vel.x * dt;
+          state.pos.y = Math.max(-2.5, Math.min(12, state.pos.y + state.vel.y * dt));
+          if (state.pos.y <= -2.5 && state.vel.y < 0) state.vel.y = 0;
+        } else {
+          state.pos = { x: 0, y: 0, z: 0 };
+          state.vel = { x: 0, y: 0, z: 0 };
+        }
+
+        // Update Wind Streamlines
+        const inducedVel = Math.sqrt(state.thrust / Math.max(0.2, 2 * state.airDensity * Math.PI * Math.pow(state.diameter / 2, 2)));
+        const flowSpeed = state.windSpeed + inducedVel * 0.55;
+        const swirl = (state.rpm / 12000) * 2.4;
+
+        state.particles.forEach(p => {
+          p.x -= flowSpeed * p.speedOffset * dt * 0.45;
+          const distFromAxis = Math.hypot(p.y, p.z);
+          if (p.x < 0.1 && distFromAxis < state.diameter * 2.4) {
+            const ang = Math.atan2(p.z, p.y) + swirl * dt;
+            p.y = Math.cos(ang) * distFromAxis * 0.992;
+            p.z = Math.sin(ang) * distFromAxis * 0.992;
+          }
+          if (p.x < -2.3) {
+            p.x = 2.3;
+            p.y = (Math.random() - 0.5) * 2.2;
+            p.z = (Math.random() - 0.5) * 2.2;
+          }
+        });
+
+        // Push Telemetry History
+        state.history.push({
+          thrust: state.thrust,
+          lift: state.liftPerBlade,
+          torque: state.torque * 25,
+          weight: state.weight,
+          eff: state.efficiency
+        });
+        if (state.history.length > state.maxHistory) state.history.shift();
+      }
+
+      // Render 3D Scene
+      function render3D() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Background Gradient
+        const grad = ctx.createRadialGradient(canvas.width * 0.5, canvas.height * 0.45, 40, canvas.width * 0.5, canvas.height * 0.5, canvas.width * 0.7);
+        grad.addColorStop(0, "#10192b");
+        grad.addColorStop(1, "#05080f");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Scrolling Spatial Reference Grid (Moves relative to motor displacement in Dynamic mode)
+        const offsetX = state.mode === "dynamic" ? (state.pos.x % 1.0) : 0;
+        const groundY = -1.15 - (state.mode === "dynamic" ? state.pos.y * 0.35 : 0);
+
+        ctx.strokeStyle = "rgba(59, 130, 246, 0.16)";
+        ctx.lineWidth = 1 * window.devicePixelRatio;
+        for (let gx = -5; gx <= 5; gx += 0.5) {
+          const pA = project3D(gx - offsetX, groundY, -3.5);
+          const pB = project3D(gx - offsetX, groundY, 3.5);
+          ctx.beginPath(); ctx.moveTo(pA.sx, pA.sy); ctx.lineTo(pB.sx, pB.sy); ctx.stroke();
+        }
+        for (let gz = -3.5; gz <= 3.5; gz += 0.5) {
+          const pA = project3D(-5, groundY, gz);
+          const pB = project3D(5, groundY, gz);
+          ctx.beginPath(); ctx.moveTo(pA.sx, pA.sy); ctx.lineTo(pB.sx, pB.sy); ctx.stroke();
+        }
+
+        // Static Test Stand Pillar (only in Static Mode)
+        if (state.mode === "static") {
+          const base = project3D(-0.35, groundY, 0);
+          const mount = project3D(-0.35, 0, 0);
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 8 * window.devicePixelRatio;
+          ctx.beginPath(); ctx.moveTo(base.sx, base.sy); ctx.lineTo(mount.sx, mount.sy); ctx.stroke();
+        }
+
+        const gimbalRad = (state.gimbalDeg * Math.PI) / 180;
+        function rotGimbal(x, y, z) {
+          return {
+            x: x * Math.cos(gimbalRad) - y * Math.sin(gimbalRad),
+            y: x * Math.sin(gimbalRad) + y * Math.cos(gimbalRad),
+            z
+          };
+        }
+
+        // 3D Wind Streamlines
+        if (document.getElementById("vec-wind").checked) {
+          state.particles.forEach(p => {
+            const p1 = project3D(p.x, p.y, p.z);
+            const p2 = project3D(p.x + 0.24, p.y, p.z);
+            ctx.strokeStyle = p.x < 0 ? "rgba(103, 232, 249, 0.42)" : "rgba(148, 163, 184, 0.22)";
+            ctx.lineWidth = 1.6 * window.devicePixelRatio;
+            ctx.beginPath();
+            ctx.moveTo(p1.sx, p1.sy);
+            ctx.lineTo(p2.sx, p2.sy);
+            ctx.stroke();
+          });
+        }
+
+        // Brushless Motor Body Cylinder
+        const mBack = project3D(...Object.values(rotGimbal(-0.55, 0, 0)));
+        const mFront = project3D(...Object.values(rotGimbal(-0.08, 0, 0)));
+        ctx.strokeStyle = state.isOverheating ? "#ef4444" : "#64748b";
+        ctx.lineWidth = 24 * window.devicePixelRatio * state.camZoom;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(mBack.sx, mBack.sy);
+        ctx.lineTo(mFront.sx, mFront.sy);
+        ctx.stroke();
+
+        // Copper Stator Accent
+        const mMid = project3D(...Object.values(rotGimbal(-0.30, 0, 0)));
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 25 * window.devicePixelRatio * state.camZoom;
+        ctx.beginPath();
+        ctx.moveTo(mMid.sx, mMid.sy);
+        ctx.lineTo(project3D(...Object.values(rotGimbal(-0.24, 0, 0))).sx, project3D(...Object.values(rotGimbal(-0.24, 0, 0))).sy);
+        ctx.stroke();
+
+        // Rotating Propeller Blades + 3D Lift Vectors
+        const bladeRadius = state.diameter * 2.6;
+        const showLift = document.getElementById("vec-lift").checked;
+        const showPitch = document.getElementById("vec-pitch").checked;
+
+        for (let b = 0; b < state.blades; b++) {
+          const theta = state.propAngle + (b * Math.PI * 2) / state.blades;
+          const by = Math.cos(theta) * bladeRadius;
+          const bz = Math.sin(theta) * bladeRadius;
+
+          const hubPt = rotGimbal(0, 0, 0);
+          const tipPt = rotGimbal(0.03, by, bz);
+
+          const pHub = project3D(hubPt.x, hubPt.y, hubPt.z);
+          const pTip = project3D(tipPt.x, tipPt.y, tipPt.z);
+
+          ctx.strokeStyle = state.isStalled ? "#f97316" : "#e2e8f0";
+          ctx.lineWidth = 6 * window.devicePixelRatio * state.camZoom;
+          ctx.beginPath();
+          ctx.moveTo(pHub.sx, pHub.sy);
+          ctx.lineTo(pTip.sx, pTip.sy);
+          ctx.stroke();
+
+          // Local Blade Lift Vector at 70% span
+          if (showLift && state.liftPerBlade > 0.1) {
+            const spanPt = rotGimbal(0.02, by * 0.72, bz * 0.72);
+            const liftLen = Math.min(1.1, state.liftPerBlade * 0.085);
+            const liftEnd = rotGimbal(0.02 + liftLen, by * 0.72, bz * 0.72);
+            drawArrow3D(spanPt, liftEnd, "#38bdf8", b === 0 ? `Lift (${state.liftPerBlade.toFixed(1)}N)` : "", 2.2);
+          }
+
+          // Pitch Angle Visual Arc on Primary Blade
+          if (showPitch && b === 0) {
+            const pitchOrigin = rotGimbal(0.02, by * 0.85, bz * 0.85);
+            const pitchRef = rotGimbal(0.02, by * 0.85 - Math.sin(theta) * 0.25, bz * 0.85 + Math.cos(theta) * 0.25);
+            const pRad = (state.pitchDeg * Math.PI) / 180;
+            const pitchTilted = rotGimbal(
+              0.02 + Math.sin(pRad) * 0.28,
+              by * 0.85 - Math.sin(theta) * 0.25 * Math.cos(pRad),
+              bz * 0.85 + Math.cos(theta) * 0.25 * Math.cos(pRad)
+            );
+            drawArrow3D(pitchOrigin, pitchTilted, "#f59e0b", `Pitch ${state.pitchDeg}°`, 2);
+          }
+        }
+
+        // Spinner Cone
+        const pNose = project3D(...Object.values(rotGimbal(0.14, 0, 0)));
+        ctx.fillStyle = "#3b82f6";
+        ctx.beginPath();
+        ctx.arc(pNose.sx, pNose.sy, 7 * window.devicePixelRatio * state.camZoom, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Main Thrust Vector (3D)
+        if (document.getElementById("vec-thrust").checked && state.thrust > 0.1) {
+          const tStart = rotGimbal(0.16, 0, 0);
+          const tEnd = rotGimbal(0.16 + Math.min(2.2, state.thrust * 0.055), 0, 0);
+          drawArrow3D(tStart, tEnd, "#22c55e", `Thrust: ${state.thrust.toFixed(2)} N`, 3.6);
+        }
+
+        // Weight / Gravity Vector (Always straight down -Y)
+        if (document.getElementById("vec-weight").checked) {
+          const wStart = { x: -0.25, y: 0, z: 0 };
+          const wEnd = { x: -0.25, y: -Math.min(1.6, state.weight * 0.045), z: 0 };
+          drawArrow3D(wStart, wEnd, "#ef4444", `Weight: ${state.weight.toFixed(2)} N`, 3.2);
+        }
+
+        // Torque Reaction Ring Vector (3D)
+        if (document.getElementById("vec-torque").checked && state.torque > 0.01) {
+          const r = 0.42;
+          ctx.save();
+          ctx.strokeStyle = "#a855f7";
+          ctx.lineWidth = 2.6 * window.devicePixelRatio;
+          ctx.beginPath();
+          for (let a = 0; a <= Math.PI * 1.45; a += 0.15) {
+            const pt = rotGimbal(-0.28, Math.cos(a) * r, Math.sin(a) * r);
+            const proj = project3D(pt.x, pt.y, pt.z);
+            if (a === 0) ctx.moveTo(proj.sx, proj.sy);
+            else ctx.lineTo(proj.sx, proj.sy);
+          }
+          ctx.stroke();
+          const labelPt = project3D(...Object.values(rotGimbal(-0.28, -r, 0)));
+          ctx.fillStyle = "#a855f7";
+          ctx.font = `600 ${11 * window.devicePixelRatio}px system-ui`;
+          ctx.fillText(`Torque: ${state.torque.toFixed(2)} N·m`, labelPt.sx + 6, labelPt.sy);
+          ctx.restore();
+        }
+      }
+
+      // Render Live Telemetry Time-Series Graph
+      function renderGraph() {
+        const w = graphCanvas.width;
+        const h = graphCanvas.height;
+        if (w === 0 || h === 0) return;
+
+        gCtx.clearRect(0, 0, w, h);
+
+        // Subtle horizontal grid
+        gCtx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+        gCtx.lineWidth = 1;
+        for (let i = 1; i <= 3; i++) {
+          const y = (h / 4) * i;
+          gCtx.beginPath(); gCtx.moveTo(0, y); gCtx.lineTo(w, y); gCtx.stroke();
+        }
+
+        if (state.history.length < 2) return;
+
+        function plotSeries(key, color, maxVal) {
+          gCtx.strokeStyle = color;
+          gCtx.lineWidth = 2 * window.devicePixelRatio;
+          gCtx.beginPath();
+          state.history.forEach((pt, idx) => {
+            const x = (idx / (state.maxHistory - 1)) * w;
+            const norm = Math.min(1, Math.max(0, pt[key] / maxVal));
+            const y = h - norm * (h - 10) - 5;
+            if (idx === 0) gCtx.moveTo(x, y);
+            else gCtx.lineTo(x, y);
+          });
+          gCtx.stroke();
+        }
+
+        plotSeries("thrust", "#22c55e", 45);
+        plotSeries("lift", "#38bdf8", 20);
+        plotSeries("torque", "#a855f7", 45);
+        plotSeries("weight", "#ef4444", 45);
+        plotSeries("eff", "#f59e0b", 100);
+      }
+
+      // Update DOM Telemetry Numbers
+      function updateDOM() {
+        document.getElementById("val-rpm").textContent = Math.round(state.rpm).toLocaleString();
+        document.getElementById("val-thrust").textContent = state.thrust.toFixed(2) + " N";
+        document.getElementById("val-lift").textContent = state.liftPerBlade.toFixed(2) + " N";
+        document.getElementById("val-torque").textContent = state.torque.toFixed(3) + " N·m";
+        document.getElementById("val-weight").textContent = state.weight.toFixed(2) + " N";
+        document.getElementById("val-eff").textContent = `${Math.round(state.motorTemp)}°C / ${Math.round(state.efficiency)}%`;
+        document.getElementById("hud-pos").textContent = `${state.pos.x.toFixed(1)}m, ${state.pos.y.toFixed(1)}m`;
+
+        const warnEl = document.getElementById("hud-warning");
+        if (state.isOverheating) {
+          warnEl.textContent = "Thermal Overload!";
+          warnEl.style.color = "#ef4444";
+        } else if (state.isStalled) {
+          warnEl.textContent = "Blade Tip Stall!";
+          warnEl.style.color = "#f97316";
+        } else if (state.airDensity < 0.9) {
+          warnEl.textContent = "Low Density Altitude";
+          warnEl.style.color = "#f59e0b";
+        } else {
+          warnEl.textContent = "Nominal Flow";
+          warnEl.style.color = "#22c55e";
+        }
+      }
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        updatePhysics(dt);
+        render3D();
+        renderGraph();
+        updateDOM();
+
+        requestAnimationFrame(loop);
+      }
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
